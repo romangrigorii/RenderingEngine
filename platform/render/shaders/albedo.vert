@@ -13,16 +13,25 @@ out vec3 vsWorld;
 out vec3 vsNormal;
 out vec3 vsCachePos;
 out vec3 vsCacheNormal;
-out float vsSegment;
+out vec3 vsCacheEye;
+flat out int vsSegment;
+out float vsPhotoLayer;
 
 uniform mat4 model;
 uniform mat4 projection;
 uniform mat4 view;
 
+// Stream copy only. The mesh is drawn in the uv of a private sample grid so
+// the fragment color can be read back. The editor's on-screen pass leaves
+// this off and is unchanged.
+uniform bool uvBake;
+
 // The room photo is keyed by world position. An object is keyed by its frame-0
 // position, so the picture stays on that side after the object turns.
 uniform mat4 objectFromWorld[16];
+uniform vec3 eyePosition;
 layout (location = 6) in float segment;
+layout (location = 7) in float photoLayer;
 
 const int MAX_BONES = 100;
 uniform mat4 gBones[MAX_BONES];
@@ -50,22 +59,26 @@ void main()
     vec4 worldPos = model * totalPosition;
     vsWorld = worldPos.xyz;
     vsNormal = mat3(model) * norm;
-    vsSegment = segment;
-    int id = int(segment + 0.5);
+    // Categorical: floor(s+0.5) keeps unlabeled -1; int(s+0.5) truncated it to 0.
+    vsSegment = int(floor(segment + 0.5));
+    vsPhotoLayer = photoLayer;
+    int id = vsSegment;
     if (id >= 1 && id <= 15) {
         vsCachePos = (objectFromWorld[id] * vec4(vsWorld, 1.0)).xyz;
         vsCacheNormal = mat3(objectFromWorld[id]) * vsNormal;
+        vsCacheEye = (objectFromWorld[id] * vec4(eyePosition, 1.0)).xyz;
     } else {
         vsCachePos = vsWorld;
         vsCacheNormal = vsNormal;
+        vsCacheEye = eyePosition;
     }
-    gl_Position = projection * view * worldPos;
-
-    if (length(col) > 0.001) {
-        vsCol = vec4(col, 1.0f);
+    if (uvBake) {
+        gl_Position = vec4(tex.x * 2.0 - 1.0, tex.y * 2.0 - 1.0, 0.0, 1.0);
     } else {
-        vsCol = vec4(0.7f, 0.7f, 0.7f, 1.0f);
+        gl_Position = projection * view * worldPos;
     }
+
+    vsCol = vec4(col, 1.0f);
     vsTexCoord = tex;
 }
 
