@@ -13,9 +13,17 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(googletest)
 
-set(_engine_glm_dir "${CMAKE_CURRENT_SOURCE_DIR}/../libs/glm-1.0.2")
+# Parent projects (camera_system2) set DEPS_BASE to their own libs/. Use that GLM
+# so this test binary does not add RenderingEngine/libs/glm-1.0.2 beside it.
+if(DEFINED DEPS_BASE AND EXISTS "${DEPS_BASE}/glm-1.0.2/glm/glm.hpp")
+    set(_engine_glm_dir "${DEPS_BASE}/glm-1.0.2")
+    set(_engine_glm_bin "${CMAKE_BINARY_DIR}/glm-project-libs")
+else()
+    set(_engine_glm_dir "${CMAKE_CURRENT_SOURCE_DIR}/../libs/glm-1.0.2")
+    set(_engine_glm_bin "${CMAKE_BINARY_DIR}/glm-submodule")
+endif()
 if(EXISTS "${_engine_glm_dir}/glm/glm.hpp")
-    add_subdirectory("${_engine_glm_dir}" "${CMAKE_BINARY_DIR}/glm-submodule" EXCLUDE_FROM_ALL)
+    add_subdirectory("${_engine_glm_dir}" "${_engine_glm_bin}" EXCLUDE_FROM_ALL)
 else()
     FetchContent_Declare(
         glm

@@ -19,3 +19,6 @@
 [submodule "third_party/stb"]
 	path = third_party/stb
 	url = https://github.com/nothings/stb.git
+[submodule "libs/assimp_lib"]
+	path = libs/assimp_lib
+	url = https://github.com/Vipresz/assimp_lib.git

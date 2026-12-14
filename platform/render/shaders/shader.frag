@@ -68,6 +68,12 @@ uniform OmniShadowMap omniShadowMaps[MAX_POINT_LIGHTS + MAX_SPOT_LIGHTS];
 uniform Material material;
 uniform float materialOpacity;
 
+// Mesh display only (set by RenderRemesh / RenderFusionDisplay): a surface
+// whose normal faces away from eyePosition draws black, so color and light
+// live only on the camera-facing side. Scene objects and captures leave
+// the gate off.
+uniform bool blackBackFaces;
+
 uniform vec3 eyePosition;
 
 vec3 sampleOffsetDirections[20] = vec3[]
@@ -115,6 +121,11 @@ float CalcDirectionalShadowFactor(DirectionalLight light)
 
 float CalcOmniShadowFactor(PointLight light, int shadowIndex)
 {
+	// The editor does not bind a cube shadow map for scene point lights.
+	// farPlane stays 0, and sampling that map would mark every fragment as shadowed.
+	if (omniShadowMaps[shadowIndex].farPlane <= 0.0) {
+		return 0.0;
+	}
 	vec3 fragToLight = FragPos - light.position;
 	float currentDepth = length(fragToLight);
 	
@@ -261,6 +272,11 @@ void main()
 		norm = vec3(0.0, 1.0, 0.0);
 	}
 
+	if (blackBackFaces && dot(norm, normalize(eyePosition - FragPos)) <= 0.0) {
+		colour = vec4(0.0, 0.0, 0.0, clamp(materialOpacity, 0.0, 1.0));
+		return;
+	}
+
 	vec3 surfaceColor;
 	float texAlpha = 1.0;
 	if (useTexture != 0) {
@@ -280,7 +296,13 @@ void main()
 		surfaceColor = vec3(0.7, 0.7, 0.7);
 	}
 
-	vec4 lit = CalcDirectionalLight() + CalcPointLights() + CalcSpotLights();
+	// A directional term is a sun. Skip it when the scene config leaves both
+	// intensities at 0, so a point light is the only source. The sun term also
+	// treats Y as up, which is wrong for this Z-up room.
+	vec4 lit = CalcPointLights() + CalcSpotLights();
+	if (directionalLight.base.ambientIntensity > 0.0 || directionalLight.base.diffuseIntensity > 0.0) {
+		lit += CalcDirectionalLight();
+	}
 	float alpha = clamp(materialOpacity * texAlpha, 0.0, 1.0);
 	vec3 radiance = surfaceColor * lit.rgb;
 	radiance = radiance / (vec3(1.0) + radiance * 0.25);
