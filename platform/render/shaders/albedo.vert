@@ -16,6 +16,7 @@ out vec3 vsCacheNormal;
 out vec3 vsCacheEye;
 flat out int vsSegment;
 out float vsPhotoLayer;
+out float vsPhotoDiag;
 
 uniform mat4 model;
 uniform mat4 projection;
@@ -25,6 +26,9 @@ uniform mat4 view;
 // the fragment color can be read back. The editor's on-screen pass leaves
 // this off and is unchanged.
 uniform bool uvBake;
+// Stream copy of Fusion photographs: location 1 is the bake atlas position,
+// location 8 is the assigned photograph UV that FetchSideColor samples.
+uniform bool uvBakePhoto;
 
 // The room photo is keyed by world position. An object is keyed by its frame-0
 // position, so the picture stays on that side after the object turns.
@@ -32,6 +36,8 @@ uniform mat4 objectFromWorld[16];
 uniform vec3 eyePosition;
 layout (location = 6) in float segment;
 layout (location = 7) in float photoLayer;
+layout (location = 8) in vec2 photoUv;
+layout (location = 9) in float photoDiag;
 
 const int MAX_BONES = 100;
 uniform mat4 gBones[MAX_BONES];
@@ -62,6 +68,7 @@ void main()
     // Categorical: floor(s+0.5) keeps unlabeled -1; int(s+0.5) truncated it to 0.
     vsSegment = int(floor(segment + 0.5));
     vsPhotoLayer = photoLayer;
+    vsPhotoDiag = photoDiag;
     int id = vsSegment;
     if (id >= 1 && id <= 15) {
         vsCachePos = (objectFromWorld[id] * vec4(vsWorld, 1.0)).xyz;
@@ -79,6 +86,6 @@ void main()
     }
 
     vsCol = vec4(col, 1.0f);
-    vsTexCoord = tex;
+    vsTexCoord = uvBakePhoto ? photoUv : tex;
 }
 

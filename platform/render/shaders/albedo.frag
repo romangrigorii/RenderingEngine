@@ -9,6 +9,7 @@ in vec3 vCacheNormal;
 in vec3 vCacheEye;
 flat in int vSegment;
 flat in float vPhotoLayer;
+flat in float vPhotoDiag;
 flat in vec3 vFaceNormal;
 flat in vec3 vFaceCacheNormal;
 
@@ -79,6 +80,8 @@ uniform sampler2D objectQualityZ;
 // bin about Z. An empty texel has alpha 0. A written alpha is the position
 // along that side's axis, shifted by 2048.
 uniform bool useSideImages;
+// Fusion photograph provenance overlay. 0 is production FetchSideColor.
+uniform int photoDiagnostic;
 uniform bool sideUpdate;
 uniform int sideCount;
 uniform int sideSlot;
@@ -555,6 +558,55 @@ vec4 FetchSideColor(bool object, int layer, vec2 uv) {
                   : texelFetch(sceneSides, SideTexel(sceneSides, uv, layer), 0);
 }
 
+// Saturated false color. Vertex color / live paste must not look like a photograph.
+vec3 PhotoLayerFalseColor(int layer) {
+    float h = fract(float(layer) * 0.37);
+    vec3 a = vec3(1.0, 0.15, 0.15);
+    vec3 b = vec3(0.15, 1.0, 0.2);
+    vec3 c = vec3(0.2, 0.25, 1.0);
+    if (h < 0.33) {
+        return mix(a, b, h / 0.33);
+    }
+    if (h < 0.66) {
+        return mix(b, c, (h - 0.33) / 0.33);
+    }
+    return mix(c, a, (h - 0.66) / 0.34);
+}
+
+vec3 PhotoDiagnosticColor() {
+    vec3 idle = vec3(0.12);
+    bool assigned = vPhotoLayer >= 1.0;
+    int diagCode = int(vPhotoDiag + 0.5);
+    int rejectCode = diagCode - 8 * int(diagCode >= 8);
+    bool wasHistorical = diagCode >= 8;
+    int layer = int(vPhotoLayer + 0.5) - 1;
+    if (photoDiagnostic == 1) {
+        return assigned ? PhotoLayerFalseColor(max(layer, 0)) : idle;
+    }
+    if (photoDiagnostic == 2) {
+        if (!assigned) {
+            return idle;
+        }
+        return wasHistorical ? vec3(0.2, 0.35, 1.0) : vec3(0.15, 0.85, 0.2);
+    }
+    if (photoDiagnostic == 3) {
+        return assigned ? idle : vec3(0.9, 0.15, 0.85);
+    }
+    if (photoDiagnostic == 4) {
+        return (!assigned && rejectCode == 1) ? vec3(0.95, 0.12, 0.12) : idle;
+    }
+    if (photoDiagnostic == 5) {
+        return (!assigned && rejectCode == 2) ? vec3(0.95, 0.85, 0.1) : idle;
+    }
+    if (photoDiagnostic == 6) {
+        return (!assigned && rejectCode == 3) ? vec3(0.1, 0.9, 0.9) : idle;
+    }
+    if (photoDiagnostic == 7) {
+        return (!assigned && rejectCode == 4) ? vec3(1.0, 0.5, 0.08) : idle;
+    }
+    return idle;
+}
+
 bool KeepBetterPhoto(float facing, float resolution, vec4 prev, vec2 kept, float axis) {
     if (prev.a < 1.0) {
         return true;
@@ -641,6 +693,10 @@ void main()
     keptView = vec2(0.0);
     if (useFlatColor) {
         colour = vec4(flatColor, 1.0);
+        return;
+    }
+    if (photoDiagnostic != 0) {
+        colour = vec4(PhotoDiagnosticColor(), 1.0);
         return;
     }
     vec4 finalColor;
