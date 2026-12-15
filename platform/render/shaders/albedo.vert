@@ -17,6 +17,8 @@ out vec3 vsCacheEye;
 flat out int vsSegment;
 out float vsPhotoLayer;
 out float vsPhotoDiag;
+out vec2 vsSurfaceM;
+out float vsFrameId;
 
 uniform mat4 model;
 uniform mat4 projection;
@@ -38,6 +40,8 @@ layout (location = 6) in float segment;
 layout (location = 7) in float photoLayer;
 layout (location = 8) in vec2 photoUv;
 layout (location = 9) in float photoDiag;
+layout (location = 10) in vec2 surfaceM;
+layout (location = 11) in float frameId;
 
 const int MAX_BONES = 100;
 uniform mat4 gBones[MAX_BONES];
@@ -69,6 +73,8 @@ void main()
     vsSegment = int(floor(segment + 0.5));
     vsPhotoLayer = photoLayer;
     vsPhotoDiag = photoDiag;
+    vsSurfaceM = surfaceM;
+    vsFrameId = frameId;
     int id = vsSegment;
     if (id >= 1 && id <= 15) {
         vsCachePos = (objectFromWorld[id] * vec4(vsWorld, 1.0)).xyz;

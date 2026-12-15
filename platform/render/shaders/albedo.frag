@@ -10,6 +10,8 @@ in vec3 vCacheEye;
 flat in int vSegment;
 flat in float vPhotoLayer;
 flat in float vPhotoDiag;
+in vec2 vSurfaceM;
+flat in float vFrameId;
 flat in vec3 vFaceNormal;
 flat in vec3 vFaceCacheNormal;
 
@@ -80,6 +82,10 @@ uniform sampler2D objectQualityZ;
 // bin about Z. An empty texel has alpha 0. A written alpha is the position
 // along that side's axis, shifted by 2048.
 uniform bool useSideImages;
+uniform bool useSceneAtlas;
+uniform sampler2DArray colorPages;
+uniform usampler2D pageTable;
+uniform sampler2D frameRecords;
 // Fusion photograph provenance overlay. 0 is production FetchSideColor.
 uniform int photoDiagnostic;
 uniform bool sideUpdate;
@@ -630,6 +636,41 @@ bool KeepBetterPhoto(float facing, float resolution, vec4 prev, vec2 kept, float
     return facing >= kept.r + 0.08 && resolution >= kept.g * 1.25;
 }
 
+// Same lattice, page-table, and color fetch as scene_atlas_sample.glsl.
+// frameId < 0 and a missing page leave the vertex color in place.
+vec3 SampleSceneAtlas(vec3 vertexColor) {
+    int frameRow = int(vFrameId + 0.5);
+    vec4 originRow = texelFetch(frameRecords, ivec2(0, frameRow), 0);
+    vec4 tangentRow = texelFetch(frameRecords, ivec2(1, frameRow), 0);
+    vec4 tableRow = texelFetch(frameRecords, ivec2(4, frameRow), 0);
+    vec4 placeRow = texelFetch(frameRecords, ivec2(5, frameRow), 0);
+    vec2 surface = vSurfaceM;
+    float patchSize = originRow.w;
+    int resolution = int(tangentRow.w + 0.5);
+    ivec2 frameMinCell = ivec2(int(tableRow.x), int(tableRow.y));
+    ivec2 frameTableSize = ivec2(int(tableRow.z + 0.5), int(tableRow.w + 0.5));
+    ivec2 frameTableOrigin = ivec2(int(placeRow.x + 0.5), int(placeRow.y + 0.5));
+    if (patchSize <= 0.0 || resolution <= 0) {
+        return vertexColor;
+    }
+    vec2 lattice = surface / patchSize + 0.5;
+    ivec2 cell = ivec2(floor(lattice));
+    vec2 localUv = fract(lattice);
+    ivec2 index = cell - frameMinCell;
+    if (any(lessThan(index, ivec2(0))) || any(greaterThanEqual(index, frameTableSize))) {
+        return vertexColor;
+    }
+    uint entry = texelFetch(pageTable, frameTableOrigin + index, 0).r;
+    if ((entry & 0x80000000u) == 0u) {
+        return vertexColor;
+    }
+    ivec2 origin = ivec2(int(entry >> 12) & 4095, int(entry) & 4095);
+    int layer = int((entry >> 24) & 127u);
+    ivec2 texel = origin + ivec2(2) + ivec2(localUv * float(resolution));
+    vec4 color = texelFetch(colorPages, ivec3(texel, layer), 0);
+    return color.a > 0.5 ? color.rgb : vertexColor;
+}
+
 void main()
 {
     if (sideUpdate) {
@@ -724,6 +765,8 @@ void main()
     }
     if (heldPhoto) {
         finalColor = vec4(heldRgb, 1.0);
+    } else if (useSceneAtlas && vFrameId >= 0.0) {
+        finalColor = vec4(SampleSceneAtlas(vCol.rgb), 1.0);
     } else if (atlasPhoto || (useSideImages && chartTexel)) {
         finalColor = vec4(texColor.rgb, 1.0);
     } else if (useSideImages) {

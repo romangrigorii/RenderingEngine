@@ -13,6 +13,8 @@ in vec3 vsCacheEye[];
 flat in int vsSegment[];
 in float vsPhotoLayer[];
 in float vsPhotoDiag[];
+in vec2 vsSurfaceM[];
+in float vsFrameId[];
 
 out vec4 vCol;
 out vec2 TexCoord;
@@ -24,6 +26,8 @@ out vec3 vCacheEye;
 flat out int vSegment;
 flat out float vPhotoLayer;
 flat out float vPhotoDiag;
+out vec2 vSurfaceM;
+flat out float vFrameId;
 flat out vec3 vFaceNormal;
 flat out vec3 vFaceCacheNormal;
 
@@ -177,6 +181,8 @@ void EmitOne(int i, vec4 clip, vec3 faceWorld, vec3 faceCache, int segment) {
     vSegment = segment;
     vPhotoLayer = vsPhotoLayer[i];
     vPhotoDiag = vsPhotoDiag[i];
+    vSurfaceM = vsSurfaceM[i];
+    vFrameId = vsFrameId[0];
     vFaceNormal = faceWorld;
     vFaceCacheNormal = faceCache;
     gl_Position = clip;
